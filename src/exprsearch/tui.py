@@ -37,6 +37,12 @@ class TargetResult:
     status: str = "pending"  # pending | solving | found | not_found
 
 
+_OP_ID: dict[str, str] = {
+    "+": "plus", "-": "minus", "*": "mul", "/": "div", "^": "exp", "%": "mod"
+}
+_ID_OP: dict[str, str] = {v: k for k, v in _OP_ID.items()}
+
+
 def _compact_inputs(nums: frozenset[int]) -> str:
     if not nums:
         return "(none)"
@@ -186,9 +192,18 @@ class ExprSearchApp(App[None]):
         margin-top: 0;
     }
 
-    #edit-inputs-btn, #add-target-btn {
+    #edit-inputs-btn {
         width: 100%;
         margin-top: 1;
+    }
+
+    #target-buttons {
+        height: auto;
+        margin-top: 1;
+    }
+
+    #target-buttons Button {
+        width: 1fr;
     }
 
     DataTable {
@@ -198,7 +213,9 @@ class ExprSearchApp(App[None]):
 
     BINDINGS = [
         Binding("a", "add_target", "Add target"),
-        Binding("d", "delete_target", "Delete"),
+        Binding("d", "delete_target", "Remove", show=True),
+        Binding("delete", "delete_target", "Remove", show=False),
+        Binding("backspace", "delete_target", "Remove", show=False),
         Binding("e", "edit_inputs", "Edit inputs"),
         Binding("q", "quit", "Quit"),
     ]
@@ -234,7 +251,7 @@ class ExprSearchApp(App[None]):
                     yield Checkbox(
                         f"{sym}  {op.description}",
                         value=sym in self._enabled_ops,
-                        id=f"op-{sym}",
+                        id=f"op-{_OP_ID[sym]}",
                     )
                 yield Label("Inputs", classes="section-title")
                 yield Static(_compact_inputs(self._inputs), id="inputs-display")
@@ -247,7 +264,9 @@ class ExprSearchApp(App[None]):
                 table.add_column("Ops", width=5, key="ops")
                 table.add_column("Expression", key="expression")
                 yield table
-                yield Button("Add target [a]", id="add-target-btn", variant="primary")
+                with Horizontal(id="target-buttons"):
+                    yield Button("Add [a]", id="add-target-btn", variant="primary")
+                    yield Button("Remove [d]", id="remove-target-btn", variant="error")
 
         yield Footer()
 
@@ -288,7 +307,9 @@ class ExprSearchApp(App[None]):
         cid = event.checkbox.id or ""
         if not cid.startswith("op-"):
             return
-        sym = cid[3:]
+        sym = _ID_OP.get(cid[3:])
+        if sym is None:
+            return
         if event.value:
             self._enabled_ops.add(sym)
         else:
@@ -298,6 +319,8 @@ class ExprSearchApp(App[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "add-target-btn":
             self.action_add_target()
+        elif event.button.id == "remove-target-btn":
+            self.action_delete_target()
         elif event.button.id == "edit-inputs-btn":
             self.action_edit_inputs()
 
@@ -320,8 +343,11 @@ class ExprSearchApp(App[None]):
         table = self.query_one("#results-table", DataTable)
         if table.row_count == 0:
             return
-        row_key, _ = table.coordinate_to_cell_key(table.cursor_coordinate)
-        target_val = int(row_key.value)
+        try:
+            row_key, _ = table.coordinate_to_cell_key(table.cursor_coordinate)
+            target_val = int(row_key.value)
+        except Exception:
+            return
         self._targets = [tr for tr in self._targets if tr.target != target_val]
         self._rebuild_table()
 
