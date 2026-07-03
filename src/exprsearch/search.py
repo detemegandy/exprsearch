@@ -25,10 +25,6 @@ class SearchResult:
     levels_stats: list[LevelStats]
 
 
-def _in_range(value: int, config: SearchConfig) -> bool:
-    return config.min_value <= value <= config.max_abs_value
-
-
 def search(
     config: SearchConfig,
 ) -> Generator[LevelStats | SearchResult, None, None]:
@@ -79,7 +75,7 @@ def search(
                         result = op.apply(lv, rv)
                         if result is None:
                             continue
-                        if not _in_range(result, config):
+                        if abs(result) > config.max_abs_value:
                             continue
                         if result not in level_n and not any(result in lev for lev in levels):
                             level_n[result] = BinaryExpr(
@@ -94,7 +90,7 @@ def search(
                             secondary = op.apply_secondary(lv, rv)
                             if (
                                 secondary is not None
-                                and _in_range(secondary, config)
+                                and abs(secondary) <= config.max_abs_value
                                 and secondary not in level_n
                                 and not any(secondary in lev for lev in levels)
                             ):

@@ -103,7 +103,6 @@ uv run exprsearch --no-tui --target 301 --target 619 --inputs "1-9" --save resul
 - Level 0 = the raw inputs.
 - To build level `n`: for every budget split `(left_ops + right_ops + 1 = n)`, enumerate all value pairs from those levels, apply every enabled operator, and record new values. First-found wins; values already known at a lower level are skipped.
 - Division adds both the quotient and remainder to the level in a single pass.
-- **All intermediates must be ≥ 0** — negative values are discarded, matching Beltmatic's non-negative belt constraint.
 - Commutative operators (`+`, `*`) skip `(a, b)` when `a > b`, halving their search space.
 - Search stops the moment the target appears at the current level — this is provably the minimum op count.
 
