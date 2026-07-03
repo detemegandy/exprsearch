@@ -23,6 +23,7 @@ from textual.worker import get_current_worker
 
 from exprsearch.config import SearchConfig
 from exprsearch.operations import ALL_OPERATORS, OPERATOR_ORDER
+from exprsearch.persistence import load_session, save_session
 from exprsearch.render import render_expression
 from exprsearch.search import SearchResult
 from exprsearch.search import search as do_search
@@ -230,15 +231,20 @@ class ExprSearchApp(App[None]):
         initial_targets: list[int] | None = None,
         initial_inputs: frozenset[int] | None = None,
         initial_ops: list[str] | None = None,
-        max_ops: int = 10,
-        max_abs_value: int = 10_000_000,
+        max_ops: int | None = None,
+        max_abs_value: int | None = None,
     ) -> None:
         super().__init__()
-        self._enabled_ops = set(initial_ops or ["+", "-", "*"])
-        self._inputs = initial_inputs or frozenset(range(1, 10))
-        self._targets = [TargetResult(target=t) for t in sorted(initial_targets or [])]
-        self._max_ops = max_ops
-        self._max_abs_value = max_abs_value
+        saved = load_session()
+        self._enabled_ops = set(initial_ops or saved.get("enabled_ops") or ["+", "-", "*"])
+        self._inputs = initial_inputs or frozenset(saved.get("inputs") or range(1, 10))
+        self._max_ops = max_ops if max_ops is not None else saved.get("max_ops", 10)
+        self._max_abs_value = max_abs_value if max_abs_value is not None else saved.get("max_abs_value", 10_000_000)
+        saved_targets = [TargetResult(target=t) for t in sorted(saved.get("targets") or [])]
+        cli_targets = [TargetResult(target=t) for t in sorted(initial_targets or [])]
+        # Merge: CLI targets take priority; add saved ones that aren't already listed
+        cli_vals = {tr.target for tr in cli_targets}
+        self._targets = cli_targets + [tr for tr in saved_targets if tr.target not in cli_vals]
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -274,6 +280,15 @@ class ExprSearchApp(App[None]):
         self._rebuild_table()
         if self._targets:
             self._solve_all()
+
+    def on_unmount(self) -> None:
+        save_session(
+            enabled_ops=sorted(self._enabled_ops),
+            inputs=sorted(self._inputs),
+            targets=sorted(tr.target for tr in self._targets),
+            max_ops=self._max_ops,
+            max_abs_value=self._max_abs_value,
+        )
 
     # ── Table ────────────────────────────────────────────────────────────────
 
