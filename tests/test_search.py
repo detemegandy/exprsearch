@@ -82,18 +82,34 @@ class TestKnownResults:
 
 
 class TestDivision:
-    def test_exact_division(self):
+    def test_quotient(self):
+        # 6 / 2 = 3 (quotient output)
         r = _run(3, [6, 2], ["/"])
         assert r.found
         assert r.ops_used == 1
         assert r.node is not None
         assert r.node.value == 3
 
-    def test_non_exact_division_not_generated(self):
-        # 5/2 is not exact; can't reach 2 from [5,2] with just /
-        # but 2 is already an input so it's reachable in 0 ops
-        r = _run(7, [5, 2], ["/"], max_ops=2)
-        assert not r.found
+    def test_remainder_free_with_division(self):
+        # 7 / 2 = 3 remainder 1; both quotient (3) and remainder (1) reachable in 1 op
+        r = _run(1, [7, 2], ["/"])
+        assert r.found
+        assert r.ops_used == 1
+        assert r.node is not None
+        assert r.node.value == 1  # remainder, rendered as 7%2
+
+    def test_non_exact_quotient_still_works(self):
+        # 7 / 2 = 3 (floor quotient), reachable even though not exact
+        r = _run(3, [7, 2], ["/"])
+        assert r.found
+        assert r.ops_used == 1
+
+    def test_division_enables_downstream_from_remainder(self):
+        # With inputs [7, 2] and / enabled, can reach 3 (quotient) and 1 (remainder).
+        # With + also enabled, can then reach 4 = 3+1 in 2 ops total.
+        r = _run(4, [7, 2], ["/", "+"])
+        assert r.found
+        assert r.ops_used <= 2
 
 
 class TestExponentiation:

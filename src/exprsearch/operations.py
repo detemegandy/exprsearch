@@ -15,14 +15,21 @@ class Operator:
     commutative: bool
     enabled: bool = True
     description: str = ""
+    # Some operators produce a free byproduct (e.g. division also gives remainder).
+    secondary_symbol: str = ""
+    secondary_function: Callable[[int, int], int | None] | None = None
 
     def apply(self, a: int, b: int) -> int | None:
-        """Return the result, or None if the operation is invalid."""
         return self.function(a, b)
 
+    def apply_secondary(self, a: int, b: int) -> int | None:
+        if self.secondary_function is None:
+            return None
+        return self.secondary_function(a, b)
 
-def _safe_div(a: int, b: int) -> int | None:
-    if b == 0 or a % b != 0:
+
+def _safe_quotient(a: int, b: int) -> int | None:
+    if b == 0:
         return None
     return a // b
 
@@ -34,7 +41,6 @@ def _safe_mod(a: int, b: int) -> int | None:
 
 
 def _safe_exp(a: int, b: int, max_exp: int = 20) -> int | None:
-    # Prevent astronomically large numbers and negative exponents
     if b < 0 or b > max_exp:
         return None
     if a == 0 and b == 0:
@@ -46,7 +52,6 @@ def _safe_exp(a: int, b: int, max_exp: int = 20) -> int | None:
     return result
 
 
-# Default operator registry (all defined; enabled state is set at runtime via config)
 ALL_OPERATORS: dict[str, Operator] = {
     "+": Operator(
         symbol="+",
@@ -71,10 +76,12 @@ ALL_OPERATORS: dict[str, Operator] = {
     ),
     "/": Operator(
         symbol="/",
-        function=_safe_div,
+        function=_safe_quotient,
         commutative=False,
         enabled=False,
-        description="Integer division (exact only)",
+        description="Division (quotient + remainder)",
+        secondary_symbol="%",
+        secondary_function=_safe_mod,
     ),
     "^": Operator(
         symbol="^",
@@ -88,9 +95,8 @@ ALL_OPERATORS: dict[str, Operator] = {
         function=_safe_mod,
         commutative=False,
         enabled=False,
-        description="Modulo",
+        description="Modulo (standalone)",
     ),
 }
 
-# Canonical order for display in menus
 OPERATOR_ORDER: list[str] = ["+", "-", "*", "/", "^", "%"]

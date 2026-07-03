@@ -77,18 +77,29 @@ def search(
                             continue
                         if abs(result) > config.max_abs_value:
                             continue
-                        if result in level_n:
-                            continue
-                        # Also skip if already found in a prior level (prefer fewer ops)
-                        if any(result in lev for lev in levels):
-                            continue
+                        if result not in level_n and not any(result in lev for lev in levels):
+                            level_n[result] = BinaryExpr(
+                                op=op.symbol,
+                                left=l_node,
+                                right=r_node,
+                                value=result,
+                            )
 
-                        level_n[result] = BinaryExpr(
-                            op=op.symbol,
-                            left=l_node,
-                            right=r_node,
-                            value=result,
-                        )
+                        # Paired byproduct (e.g. division also yields remainder for free)
+                        if op.secondary_symbol:
+                            secondary = op.apply_secondary(lv, rv)
+                            if (
+                                secondary is not None
+                                and abs(secondary) <= config.max_abs_value
+                                and secondary not in level_n
+                                and not any(secondary in lev for lev in levels)
+                            ):
+                                level_n[secondary] = BinaryExpr(
+                                    op=op.secondary_symbol,
+                                    left=l_node,
+                                    right=r_node,
+                                    value=secondary,
+                                )
 
         levels.append(level_n)
         total_values += len(level_n)
