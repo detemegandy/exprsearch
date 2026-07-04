@@ -240,7 +240,22 @@ class ExprSearchApp(App[None]):
         self._inputs = initial_inputs or frozenset(saved.get("inputs") or range(1, 10))
         self._max_ops = max_ops if max_ops is not None else saved.get("max_ops", 10)
         self._max_abs_value = max_abs_value if max_abs_value is not None else saved.get("max_abs_value", 10_000_000)
-        saved_targets = [TargetResult(target=t) for t in sorted(saved.get("targets") or [])]
+        def _restore(raw: int | dict) -> TargetResult:
+            if isinstance(raw, int):
+                return TargetResult(target=raw)
+            status = raw.get("status", "pending")
+            # Interrupted mid-solve — treat as pending so it gets re-solved
+            if status == "solving":
+                status = "pending"
+            return TargetResult(
+                target=raw["target"],
+                expression=raw.get("expression", ""),
+                ops=raw.get("ops", -1),
+                status=status,
+            )
+
+        saved_raw = saved.get("targets") or []
+        saved_targets = [_restore(r) for r in sorted(saved_raw, key=lambda r: r if isinstance(r, int) else r["target"])]
         cli_targets = [TargetResult(target=t) for t in sorted(initial_targets or [])]
         # Merge: CLI targets take priority; add saved ones that aren't already listed
         cli_vals = {tr.target for tr in cli_targets}
@@ -285,7 +300,10 @@ class ExprSearchApp(App[None]):
         save_session(
             enabled_ops=sorted(self._enabled_ops),
             inputs=sorted(self._inputs),
-            targets=sorted(tr.target for tr in self._targets),
+            targets=[
+                {"target": tr.target, "expression": tr.expression, "ops": tr.ops, "status": tr.status}
+                for tr in sorted(self._targets, key=lambda t: t.target)
+            ],
             max_ops=self._max_ops,
             max_abs_value=self._max_abs_value,
         )

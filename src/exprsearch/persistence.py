@@ -19,7 +19,7 @@ def load_session() -> dict:
 def save_session(
     enabled_ops: list[str],
     inputs: list[int],
-    targets: list[int],
+    targets: list[dict],
     max_ops: int,
     max_abs_value: int,
 ) -> None:
