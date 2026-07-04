@@ -268,7 +268,7 @@ class ExprSearchApp(App[None]):
                 table = DataTable(id="results-table", cursor_type="row")
                 table.add_column("Target", width=10, key="target")
                 table.add_column("Ops", width=5, key="ops")
-                table.add_column("Expression", key="expression")
+                table.add_column("Expression", width=60, key="expression")
                 yield table
                 with Horizontal(id="target-buttons"):
                     yield Button("Add [a]", id="add-target-btn", variant="primary")
