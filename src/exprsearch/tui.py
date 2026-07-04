@@ -279,7 +279,7 @@ class ExprSearchApp(App[None]):
     def on_mount(self) -> None:
         self._rebuild_table()
         if self._targets:
-            self._solve_all()
+            self._solve_pending()
 
     def on_unmount(self) -> None:
         save_session(
@@ -346,11 +346,12 @@ class ExprSearchApp(App[None]):
             if target is None or any(tr.target == target for tr in self._targets):
                 return
             self._targets = sorted(
-                self._targets + [TargetResult(target=target)],
+                self._targets + [TargetResult(target=target)],  # status="pending"
                 key=lambda tr: tr.target,
             )
             self._rebuild_table()
-            self._solve_all()
+            # Only solve pending/interrupted targets — existing solutions stay valid
+            self._solve_pending()
 
         self.push_screen(AddTargetModal(), handle)
 
@@ -379,16 +380,18 @@ class ExprSearchApp(App[None]):
     # ── Solver ───────────────────────────────────────────────────────────────
 
     def _reset_and_solve(self) -> None:
+        """Config changed — invalidate everything and re-solve from scratch."""
         for tr in self._targets:
             tr.status = "pending"
             tr.expression = ""
             tr.ops = -1
         self._rebuild_table()
         if self._targets:
-            self._solve_all()
+            self._solve_pending()
 
     @work(thread=True, exclusive=True, group="solver")
-    def _solve_all(self) -> None:
+    def _solve_pending(self) -> None:
+        """Solve targets that are pending or were interrupted; skip already-solved ones."""
         worker = get_current_worker()
         ops = list(self._enabled_ops)
         inputs = self._inputs
@@ -396,6 +399,8 @@ class ExprSearchApp(App[None]):
         for tr in sorted(self._targets, key=lambda t: t.target):
             if worker.is_cancelled:
                 break
+            if tr.status in ("found", "not_found"):
+                continue  # valid result, no need to re-solve
 
             tr.status = "solving"
             self.call_from_thread(self._update_row, tr)
