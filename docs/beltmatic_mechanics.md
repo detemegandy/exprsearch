@@ -8,7 +8,7 @@ Complete reference for the mechanics relevant to designing a decimal number prod
 
 - The game world is a 2D integer grid.
 - Cells are addressed as `(x, y)` with positive Y = north, positive X = east.
-- The sink in the reference machine is centred at `(0, 0)` occupying `x ∈ [-3, 3]`, `y ∈ [-3, 3]` (6×6 cells, corners at `(±3, ±3)`).
+- **HOME** (the sink) is centred at `(0, 0)` occupying `x ∈ [-3, 3]`, `y ∈ [-3, 3]` (6×6 cells, corners at `(±3, ±3)`).
 
 ---
 
@@ -16,9 +16,9 @@ Complete reference for the mechanics relevant to designing a decimal number prod
 
 - Belts run along grid edges in cardinal directions (N/S/E/W).
 - **Maximum throughput: 8 items/second per belt lane.**
-- Items on a belt are whole integers; a belt can carry any integer (including negative intermediates).
-- A belt **cannot overlap** another belt. Belts cross via **bridges** (one bridge per crossing; costs one extra cell of height).
-- A single belt lane can carry different integer values in sequence — the sink accepts any mix.
+- Items on a belt are whole integers; a belt can carry any integer.
+- A belt **cannot overlap** another belt. Belts cross via **bridges** (one bridge per crossing).
+- A single belt lane can carry different integer values in sequence — HOME accepts any mix.
 
 ### Splitting
 
@@ -46,67 +46,75 @@ When multiple belts merge into one output belt:
 - An extractor is placed on a **source number node** in the game world.
 - Each extractor produces **one fixed integer** (the node's value). The number cannot be changed once placed; to change, place a different extractor elsewhere.
 - Each extractor produces **up to 12 belt lanes** of output simultaneously.
-- Source nodes are scattered randomly, but **there are 20+ nodes per integer value in a 500×500 area**, so any digit (1–9) can effectively be placed near any part of the machine.
-- Available source integers: `1` through `9` (and `0` via arithmetic — see below).
+- Source nodes are scattered randomly, but **there are 20+ nodes per integer value in a 500×500 area**, so any digit (0–9, and 10) can be placed near any part of the machine.
+- Available source integers: `0`, `1` through `9`, and `10`.
 
 ---
 
 ## Arithmetic Machines
 
-Binary operation machines take two input belt lanes and produce one output belt lane:
+Binary operation machines take two input belt lanes and produce one output belt lane.
+Output rate: `min(rate_A, rate_B)`.
 
-| Machine | Output |
-|---------|--------|
-| Adder | A + B |
-| Subtractor | A − B |
-| Multiplier | A × B |
-| Divider | A ÷ B (integer division) |
+Only **adders** and **multipliers** are used in this machine. No subtractors, no dividers.
 
-- Rate: output rate = `min(rate_A, rate_B)`.
-- Intermediates can be **negative** (useful for building zero: `1 − 1 = 0`).
-- The game does **not** allow negative values to enter the sink; keep all sink-bound outputs ≥ 1.
+### Adder
+
+- **Shape: 2×2 cells.**
+- **Throughput: 2 items/second per machine.**
+- For 8/s: use **4 adders in parallel** (4 × 2 = 8/s). Add **1 extra** = **5 total** per 8/s addition step.
+- One adder bank (5 side by side): **10W × 2D cells**.
+
+### Multiplier
+
+- **Shape: 4×1 cells.**
+- Cell layout: `[A_in][body][body][B_in]`
+  - Inputs at outside ends (cells 0 and 3).
+  - Output exits perpendicular from middle cells (1–2), pointing N or S.
+- **Throughput: 0.8 items/second per machine.**
+- For 8/s: use **10 multipliers in parallel** (10 × 0.8 = 8/s).
+- With routing belts (A belt direct, B belt bridges over A, output bridges over A+B), each unit forms a **4×4 tilable block**.
+- One digit-column multiplier bank (10 units): **40W × 4D cells**.
 
 ### Zero source
 
-`1 − 1 = 0` — one subtractor machine produces a permanent zero stream. Used as the default "digit not connected" value in the decimal input panel.
+Place an extractor on a `0` source node. No arithmetic needed.
 
 ### Place value generators
 
-Build the decimal place values as a chain of multiplications from extractors:
+`10` is available directly from an extractor on a `10` source node. Build higher place values:
 
 ```
-10  = extractor(2) × extractor(5)   [or extractor(9) + extractor(1)]
-100 = 10 × 10
-1000 = 10 × 100
+10¹ = extractor(10)                 [no multiplication needed]
+10² = extractor(10) × extractor(10) [1 multiplier]
+10³ = extractor(10) × 10²           [1 multiplier]
 ...
-10^9 = 10 × 10^8
+10⁹ = extractor(10) × 10⁸          [1 multiplier]
 ```
 
-9 multiplications total for 10¹ through 10⁹. One shared chain per machine face (rotated with that face).
+8 multiplications total. One shared place value generator per machine face (rotated with that face).
 
 ---
 
-## Sink
+## HOME (Sink)
 
-- **Size: 6×6 cells.**
+- **Size: 6×6 cells.** Centred at origin.
 - **24 belt input slots** (6 per face × 4 faces).
-- **Accepts any mix of integers on any belt lane** — a single belt can carry 25, then 290, then 8, all going to the same sink slot.
-- **Maximum throughput: 192 items/second** (24 lanes × 8/s per lane).
-- The sink tracks totals per integer value; it does not care which belt lane delivers a given value.
-- At any time the sink is demanding **16 distinct target numbers**.
-- One of these 16 numbers is the **priority number**, always at the same configuration slot. Priority gets 4× the throughput of each normal number.
+- **Accepts any mix of integers on any belt lane.**
+- **Maximum throughput: 192 items/second** (24 lanes × 8/s).
+- At any time the machine serves up to **21 distinct target numbers** (full 24-chain build).
+- One target is the **priority number**, which gets 4 dedicated HOME slots (4× throughput).
 
-### Belt allocation (simple approach — recommended)
+### Belt allocation
 
-| Category | Chains | Output belts | Throughput |
-|----------|--------|-------------|-----------|
-| Normal numbers | 15 | 15 × 1 belt | 15 × 8 = 120/s |
-| Priority number | 1 (×4 copies) | 4 belts | 32/s |
-| **Total** | **16** | **19 belts** | **152/s** |
+| Build option | Chains | HOME belts | Throughput | Targets served |
+|--------------|--------|-----------|-----------|---------------|
+| Minimal | 19 | 19/24 | 152/s | 16 (15 normal + 1 priority) |
+| +3 normal | 22 | 22/24 | 176/s | 19 (18 normal + 1 priority) |
+| **Full** | **24** | **24/24** | **192/s** | **21 (20 normal + 1 priority)** |
 
-5 sink slots are left empty. This achieves exactly 4:1 priority ratio.
-
-The full LCM balancer (filling all 24 slots, 192/s) requires ~850 extra machines for a 26% throughput gain — not worth it given that batches take ~17 hours regardless.
+All options preserve exact **4:1 priority ratio** (4 priority belts, 1 belt per normal chain).
+Full build recommended: same chain template for all options, only more pastes needed.
 
 ---
 
@@ -114,28 +122,25 @@ The full LCM balancer (filling all 24 slots, 192/s) requires ~850 extra machines
 
 - Range: `1` to `2^32 − 1 = 4,294,967,295` (up to 10 decimal digits).
 - A typical batch requires **500k of each number** before switching.
-- At 8/s per normal chain: 500,000 ÷ 8 = **62,500 seconds ≈ 17.4 hours per batch**.
-- Batch time is dominated by the slowest (normal) chain, not routing latency.
+- At 8/s per normal chain: 500,000 ÷ 8 ≈ **17.4 hours per batch**.
+- Batch time is dominated by the slowest chain, not routing latency.
 
 ---
 
 ## Copy-Paste
 
 - **Zone: 512×512 cells** maximum per copy operation.
-- **Rotation: 90° increments** (so 0°, 90°, 180°, 270° are all available).
+- **Rotation: 90° increments** (0°, 90°, 180°, 270°).
 - **No reflection / mirroring.**
-- **Tiling**: if the pasted region is smaller than 512 in a direction, the paste can be dragged and re-stamped at integer multiples of the region's dimension in that direction, as long as the total covered length stays ≤ 512.
-  - Example: a 10-wide module can be tiled at x = 0, 10, 20, …, 500 (up to 50 copies).
+- **Tiling**: if the pasted region is smaller than 512 in a direction, the paste can be dragged and re-stamped at integer multiples of the region's dimension in that direction (total ≤ 512).
+  - Example: a 40-wide module can be tiled at x = 0, 40, 80, …, 480 (up to 12 copies).
 
-### Implication for machine design
+### Small-module build strategy (hand-build smallest unit, tile upward)
 
-Build **one chain module** (10W × 6D). Rotation gives all four face orientations:
-
-| Rotation | Feeds | Config panel position |
-|----------|-------|----------------------|
-| 0° | North face | Top of block |
-| 90° CW | East face | Right of block |
-| 180° | South face | Bottom of block |
-| 270° CW | West face | Left of block |
-
-Tile ×4 per face → 4 chains per face × 4 faces = **16 chains built from 1 template**.
+| Module | Size | How to reuse |
+|--------|------|-------------|
+| Single multiplier block | 4×4 | Tile ×10 → digit column mult bank (40×4) |
+| Digit column mult bank | 40×4 | Tile ×10 → full multiplier level (400×4) |
+| Adder bank (5 adders) | 10×2 | Paste ×5 → one adder level (50×2) |
+| Full chain | 400×20 | Paste ×21 for all chains (each separately) |
+| Place value generator | ~48×32 | Rotate ×4 for all faces |

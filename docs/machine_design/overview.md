@@ -23,8 +23,8 @@ The machine evaluates this sum continuously. Changing a target = reconnecting wh
 ## Machine pipeline
 
 ```
-[Extractors 1–9]  →  [Config Panel]  →  [Multipliers]  →  [Adder Tree]  →  [Sink]
-                           ↑
+[Extractors 0–9, 10]  →  [Config Panel]  →  [Multipliers]  →  [Adder Tree]  →  [HOME]
+                               ↑
                   [Place Value Generators: 10¹…10⁹]
 ```
 
@@ -32,93 +32,121 @@ The machine evaluates this sum continuously. Changing a target = reconnecting wh
 
 ## Config panel
 
-- **16 rows** (one per chain) × **10 columns** (one per decimal digit position: 10⁰ to 10⁹).
+- **1 row per chain** × **10 columns** (one per decimal digit position: 10⁰ to 10⁹).
 - Each cell is one belt connection point.
-- **To set chain N to target T:** for each digit position k, connect the extractor for digit d_k to cell (N, k). Leave cells for zero digits connected to the zero source (1−1=0).
-- Priority chain is always row 1 (hardwired at 4× throughput via 4 parallel copies).
+- **To set chain to target T:** for each digit position k, connect the extractor for digit d_k to column k.
+- Zero digits: connect the `0` extractor to that column.
+- Priority chain: 4 chains wired identically to the same number, each outputting to its own HOME slot.
 
-### Worked example: chain 3 = 10,500,298
+### Worked example: chain = 10,500,298
 
 | Position | 10⁷ | 10⁶ | 10⁵ | 10⁴ | 10³ | 10² | 10¹ | 10⁰ |
 |----------|-----|-----|-----|-----|-----|-----|-----|-----|
 | Digit    | 1   | 0   | 5   | 0   | 0   | 2   | 9   | 8   |
-| Connect  | ext(1) | 0-src | ext(5) | 0-src | 0-src | ext(2) | ext(9) | ext(8) |
+| Connect  | ext(1) | ext(0) | ext(5) | ext(0) | ext(0) | ext(2) | ext(9) | ext(8) |
 
 ---
 
-## Single chain internals (10W × 6D block)
+## Single chain internals (400W × ~20D block)
+
+The chain flows from north (config panel) to south (HOME). Each level is one machine row:
 
 ```
-y+5  [Config panel]   col0  col1  col2  col3  col4  col5  col6  col7  col8  col9
-y+4  [Multipliers]    d0×1  d1×10 d2×100 ...                              d9×10⁹
-y+3  [Add pairs L1]   s01        s23        s45        s67        s89
-y+2  [Add groups L2]  s0123                 s4567                 (s89 pass)
-y+1  [Reduce L3]      s01234567             s89
-y+0  [Final add L4]   ← target number out →
+y+20  [Config panel]   10 connection columns (one per digit position)
+      ↕ belt routing
+y+16  [Multiplier level]  10 digit columns × 10 parallel × 4×4 tilable blocks
+                           = 400 cells wide × 4 cells deep
+      ↕ routing
+y+13  [Adder L1]       5 pair-additions (cols 0+1, 2+3, 4+5, 6+7, 8+9)
+y+11  [Adder L2]       3 additions (merge L1 outputs)
+y+9   [Adder L3]       2 additions
+y+7   [Adder L4]       1 final addition → single belt out
+      ↕ belt to HOME
+y+3   HOME north face
 ```
 
-- **Depth: 6 levels** from config panel to output.
-- **Lag from human input to sink: 6 belt squares** (config panel → output belt → sink face).
-- Each level reduces the width: 10 → 10 → 5 → 3 → 2 → 1.
+- **Width: 400 cells** (E-W, due to 10 cols × 10 parallel multipliers × 4-wide block)
+- **Depth: ~20 cells** (N-S, config panel to HOME)
+- **Lag from human input to HOME: ~20 cells** (pipeline clears after every reconfiguration)
+- Each chain is one copy-paste template placed individually (not tiled with adjacent chains).
+
+---
+
+## Machine components per chain
+
+| Component | Count | Notes |
+|-----------|-------|-------|
+| 4×4 multiplier blocks | 100 | 10 digit cols × 10 parallel |
+| Adder banks (5 adders each) | 11 | 5 at L1, 3 at L2, 2 at L3, 1 at L4 |
+| Extractor connections | 10 | 1 per digit column (0 extractor for zero digits) |
 
 ---
 
 ## Place value generators
 
-Chain of multiplications, built once per face and rotated with the face block:
+One shared generator per face. Built once, rotated 90° for each face.
 
 ```
-ext(2) × ext(5) = 10
-10 × 10 = 100
-10 × 100 = 1000
+10¹ = extractor(10)                 [no multiplication]
+10² = extractor(10) × extractor(10) [1 multiplier]
+10³ = extractor(10) × 10²           [1 multiplier]
 ...
-10 × 10⁸ = 10⁹
+10⁹ = extractor(10) × 10⁸          [1 multiplier]
 ```
 
-9 machines total. Feeds into the multiplier row (L1) of each chain in the face block.
+8 multiplier stages. 10 parallel per stage for 8/s. One stage: 40W × 4D. Full generator: 40W × 32D.
 
 ---
 
-## Layout (copy-paste optimised)
+## Belt allocation (full 24-chain build)
 
-| Face | Chains | x range | y range | Rotation |
-|------|--------|---------|---------|----------|
-| North | 4 normal | −20..20 | 4..9 | 0° |
-| South | 4 normal | −20..20 | −9..−4 | 180° |
-| East | 4 normal | 4..9 | −20..20 | 90° CW |
-| West | 4 (priority) | −9..−4 | −20..20 | 270° CW |
+| Category | Chains | HOME slots | Throughput |
+|----------|--------|-----------|-----------|
+| Normal numbers | 20 | 20 × 1 | 160/s |
+| Priority number | 4 copies | 4 | 32/s |
+| **Total** | **24** | **24/24** | **192/s** |
 
-Config panels sit at distance **9 cells from origin** (3 sink half-width + 6 pipeline depth).
+Priority ratio: **4:1 exactly**. All 24 HOME slots used — no splitter needed.
+
+### Why full 24-chain build (vs minimal 19-chain)
+
+| Option | Chains | HOME slots | Throughput | Targets |
+|--------|--------|-----------|-----------|---------|
+| Minimal | 19 | 19/24 | 152/s | 16 |
+| +3 normal | 22 | 22/24 | 176/s | 19 |
+| **Full** | **24** | **24/24** | **192/s** | **21** |
+
+Full build recommended: same 400×20 chain template for all options; full build just adds 5 extra pastes over minimal. Fully saturates HOME, serves 5 more targets simultaneously.
+
+---
+
+## Layout
+
+Each chain: 400W × 20D. Oriented for the face it feeds.
+
+**North and south faces** (chains flow N-S, natural orientation):
+- North: config panels at y = +23 (3 + 20)
+- South: config panels at y = −23
+
+E/W faces would require rotating the chain 90°, making it 20W × 400D and placing config panels at x = ±403 — far from extractors. Not recommended. Use N/S faces only, with all 24 chains split across north and south.
 
 ### Build order
 
-1. Build 1 chain module (10×6) — the only manual step
-2. Tile ×4 → 40×6 face block (3 drag-pastes)
-3. Place north block at y = 4..9
-4. Rotate 180° → place south block at y = −9..−4
-5. Rotate 90° → place east block at x = 4..9
-6. Rotate 270° → place west block at x = −9..−4 (wire all 4 west chains to same number = priority)
-7. Build + rotate PV generator module × 4
-8. Wire digit extractors to config panels (local extractors, one zone per face)
+1. **Build 4×4 multiplier block** by hand (1 multiplier + routing belts). ~10 min.
+2. Tile ×10 → 40×4 digit column mult bank.
+3. Tile ×10 → 400×4 full multiplier level.
+4. **Build 10×2 adder bank** by hand (5 adders side by side).
+5. Add 4 adder levels above the multiplier level (paste bank, adjust routing per level).
+6. Add config panel inputs at top → complete **400×20 chain template**.
+7. Paste chain ×24 (12 on north face, 12 on south face).
+8. Build place value generator (40×32), rotate ×2 (north and south).
+9. Wire digit extractors to config panels per target number.
 
 ---
 
-## Output routing
+## Open questions
 
-19 output belts: 15 normal × 1 belt + priority × 4 belts.
-- North face: 4 outputs, at x positions aligned to 4 of the 6 north sink inputs
-- South face: 4 outputs
-- East face: 4 outputs
-- West face: 4 outputs (priority)
-- 5 sink slots remain empty
-
-Throughput: 19 × 8 = **152/s**. Priority ratio: 4:1 exactly.
-
----
-
-## Open design questions
-
-- [ ] Exact cell layout inside the 10×6 chain module (belt routing, machine placement)
-- [ ] How place value feed belts enter the module without collision (must work for all 4 rotations)
-- [ ] Output belt routing: east/west chain outputs need horizontal routing to reach aligned sink inputs
-- [ ] Zero source placement within module
+- [ ] Exact cell-level layout of the 4×4 multiplier block (belt routing detail)
+- [ ] How place value feed belts enter the chain module from the side without crossing digit belts
+- [ ] Extractor placement: 24 chains span ~4800 cells E-W — confirm 20+ extractor nodes available across that range
+- [ ] Priority chain: 4 separate identical chains vs 1 chain with 4-way output splitter?
