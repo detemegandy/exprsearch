@@ -102,19 +102,19 @@ Place an extractor on a `0` source node. No arithmetic needed.
 - **24 belt input slots** (6 per face × 4 faces).
 - **Accepts any mix of integers on any belt lane.**
 - **Maximum throughput: 192 items/second** (24 lanes × 8/s).
-- At any time the machine serves up to **21 distinct target numbers** (full 24-chain build).
-- One target is the **priority number**, which gets 4 dedicated HOME slots (4× throughput).
+- At any time the machine serves **16 distinct target numbers** (standard build).
+- One target is the **priority number**: its chain outputs **4 belts** to HOME (4× throughput vs a normal chain's 1 belt).
 
 ### Belt allocation
 
-| Build option | Chains | HOME belts | Throughput | Targets served |
-|--------------|--------|-----------|-----------|---------------|
-| Minimal | 19 | 19/24 | 152/s | 16 (15 normal + 1 priority) |
-| +3 normal | 22 | 22/24 | 176/s | 19 (18 normal + 1 priority) |
-| **Full** | **24** | **24/24** | **192/s** | **21 (20 normal + 1 priority)** |
+| Option | Chains | HOME belts | Throughput | Targets |
+|--------|--------|-----------|-----------|---------|
+| **Standard** | **16** | **19/24** | **152/s** | **16** |
+| +3 normal | 19 | 22/24 | 176/s | 19 |
+| Full | 20 | 24/24 | 192/s | 20 |
 
-All options preserve exact **4:1 priority ratio** (4 priority belts, 1 belt per normal chain).
-Full build recommended: same chain template for all options, only more pastes needed.
+Standard build: 15 normal chains (1 belt each) + 1 priority chain (4 belts). Priority ratio: **4:1 exactly**.
+5 HOME slots unused in standard build. Expanding later = more chain pastes only.
 
 ---
 

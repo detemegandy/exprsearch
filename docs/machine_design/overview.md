@@ -98,25 +98,29 @@ One shared generator per face. Built once, rotated 90° for each face.
 
 ---
 
-## Belt allocation (full 24-chain build)
+## Belt allocation (16-chain build — standard)
 
 | Category | Chains | HOME slots | Throughput |
 |----------|--------|-----------|-----------|
-| Normal numbers | 20 | 20 × 1 | 160/s |
-| Priority number | 4 copies | 4 | 32/s |
-| **Total** | **24** | **24/24** | **192/s** |
+| Normal numbers | 15 | 15 × 1 | 120/s |
+| Priority number | 1 (4 output belts) | 4 | 32/s |
+| **Total** | **16** | **19/24** | **152/s** |
 
-Priority ratio: **4:1 exactly**. All 24 HOME slots used — no splitter needed.
+- Priority ratio: 32 / (120/15) = **4:1 exactly**
+- 5 HOME slots unused
+- 16 distinct targets served simultaneously
 
-### Why full 24-chain build (vs minimal 19-chain)
+The priority chain produces 4× the throughput of a normal chain: it outputs 4 belts to HOME (not 4 separate chains — 1 chain with 4 parallel output lanes).
 
-| Option | Chains | HOME slots | Throughput | Targets |
-|--------|--------|-----------|-----------|---------|
-| Minimal | 19 | 19/24 | 152/s | 16 |
-| +3 normal | 22 | 22/24 | 176/s | 19 |
-| **Full** | **24** | **24/24** | **192/s** | **21** |
+### Comparison with expanded builds
 
-Full build recommended: same 400×20 chain template for all options; full build just adds 5 extra pastes over minimal. Fully saturates HOME, serves 5 more targets simultaneously.
+| Option | Chains | HOME slots | Throughput | Targets | Priority ratio |
+|--------|--------|-----------|-----------|---------|----------------|
+| **Standard** | **16** | **19/24** | **152/s** | **16** | **4:1** |
+| +3 normal | 19 | 22/24 | 176/s | 19 | 4:1 |
+| Full 24 | 20 | 24/24 | 192/s | 20 | 4:1 |
+
+All options use the same 400×20 chain template. Extra builds = extra pastes only.
 
 ---
 
